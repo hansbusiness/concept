@@ -46,7 +46,7 @@ if(G){gsap.registerPlugin(ScrollTrigger);if(window.Lenis){lenis=new Lenis({durat
 const scrollStop=v=>{if(lenis)v?lenis.stop():lenis.start();document.body.classList.toggle('lock',v)};
 
 /* ---------- suono (spento di default) ---------- */
-const SND={on:false,ctx:null,buf:{},amb:null,g:null,loading:null};
+const SND={on:false,ctx:null,buf:{},amb:null,g:null,loading:null};window.SND=SND;
 async function sndLoad(){if(SND.loading)return SND.loading;SND.ctx=new (window.AudioContext||window.webkitAudioContext)();SND.g=SND.ctx.createGain();SND.g.gain.value=0;SND.g.connect(SND.ctx.destination);
  SND.loading=Promise.all(['amb','stamp','add','whoosh'].map(async n=>{try{const r=await fetch('audio/'+n+'.mp3');SND.buf[n]=await SND.ctx.decodeAudioData(await r.arrayBuffer())}catch(e){}}));return SND.loading}
 function play(n,v=.6){if(!SND.on||!SND.buf[n])return;const s=SND.ctx.createBufferSource(),g=SND.ctx.createGain();g.gain.value=v;s.buffer=SND.buf[n];s.connect(g).connect(SND.ctx.destination);s.start()}
@@ -54,7 +54,18 @@ async function sndToggle(){const b=$('#snd');SND.on=!SND.on;b.setAttribute('aria
  if(SND.on){await sndLoad();if(SND.ctx.state==='suspended')await SND.ctx.resume();if(!SND.amb&&SND.buf.amb){const s=SND.ctx.createBufferSource();s.buffer=SND.buf.amb;s.loop=true;s.loopStart=.06;s.loopEnd=SND.buf.amb.duration-.06;s.connect(SND.g);s.start();SND.amb=s}
   const t=SND.ctx.currentTime;SND.g.gain.cancelScheduledValues(t);SND.g.gain.setValueAtTime(SND.g.gain.value,t);SND.g.gain.linearRampToValueAtTime(.38,t+2)}
  else if(SND.ctx){const t=SND.ctx.currentTime;SND.g.gain.cancelScheduledValues(t);SND.g.gain.setValueAtTime(SND.g.gain.value,t);SND.g.gain.linearRampToValueAtTime(0,t+.8)}}
-$('#snd').onclick=sndToggle;
+$('#snd').onclick=()=>{sndToggle();try{localStorage.setItem('tbsnd',SND.on?'on':'off')}catch(e){}};
+/* suono automatico: parte all'apertura; se il browser lo blocca, parte al primo tocco, clic o tasto */
+(function(){let off=false;try{off=localStorage.getItem('tbsnd')==='off'}catch(e){}
+ if(off||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ sndToggle();
+ const ev=['pointerdown','keydown','touchend','click'];
+ const kick=e=>{if(e&&e.target&&e.target.closest&&e.target.closest('#snd'))return;
+  if(SND.on&&SND.ctx&&SND.ctx.state!=='running')SND.ctx.resume().catch(()=>{});
+  if(!SND.ctx||SND.ctx.state==='running'||!SND.on)ev.forEach(n=>removeEventListener(n,kick,true))};
+ ev.forEach(n=>addEventListener(n,kick,true));
+ const iv=setInterval(()=>{if(SND.ctx&&SND.ctx.state==='running'){clearInterval(iv);ev.forEach(n=>removeEventListener(n,kick,true))}},1000);
+})();
 document.addEventListener('visibilitychange',()=>{if(SND.ctx&&SND.on)document.hidden?SND.ctx.suspend():SND.ctx.resume()});
 
 /* ---------- transizione di pagina (sipario con la mosca) ---------- */
